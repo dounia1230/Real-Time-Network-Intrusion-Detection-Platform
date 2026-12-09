@@ -1,0 +1,458 @@
+[
+  {
+    "source": "Flow Duration",
+    "column": "flow_duration",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Tot Fwd Pkts",
+    "column": "tot_fwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Tot Bwd Pkts",
+    "column": "tot_bwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "TotLen Fwd Pkts",
+    "column": "totlen_fwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "TotLen Bwd Pkts",
+    "column": "totlen_bwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkt Len Max",
+    "column": "fwd_pkt_len_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkt Len Min",
+    "column": "fwd_pkt_len_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkt Len Mean",
+    "column": "fwd_pkt_len_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkt Len Std",
+    "column": "fwd_pkt_len_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkt Len Max",
+    "column": "bwd_pkt_len_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkt Len Min",
+    "column": "bwd_pkt_len_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkt Len Mean",
+    "column": "bwd_pkt_len_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkt Len Std",
+    "column": "bwd_pkt_len_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow Byts/s",
+    "column": "flow_byts_s",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow Pkts/s",
+    "column": "flow_pkts_s",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow IAT Mean",
+    "column": "flow_iat_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow IAT Std",
+    "column": "flow_iat_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow IAT Max",
+    "column": "flow_iat_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Flow IAT Min",
+    "column": "flow_iat_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd IAT Tot",
+    "column": "fwd_iat_tot",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd IAT Mean",
+    "column": "fwd_iat_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd IAT Std",
+    "column": "fwd_iat_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd IAT Max",
+    "column": "fwd_iat_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd IAT Min",
+    "column": "fwd_iat_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd IAT Tot",
+    "column": "bwd_iat_tot",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd IAT Mean",
+    "column": "bwd_iat_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd IAT Std",
+    "column": "bwd_iat_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd IAT Max",
+    "column": "bwd_iat_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd IAT Min",
+    "column": "bwd_iat_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd PSH Flags",
+    "column": "fwd_psh_flags",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd PSH Flags",
+    "column": "bwd_psh_flags",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd URG Flags",
+    "column": "fwd_urg_flags",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd URG Flags",
+    "column": "bwd_urg_flags",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Header Len",
+    "column": "fwd_header_len",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Header Len",
+    "column": "bwd_header_len",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkts/s",
+    "column": "fwd_pkts_s",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkts/s",
+    "column": "bwd_pkts_s",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Len Min",
+    "column": "pkt_len_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Len Max",
+    "column": "pkt_len_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Len Mean",
+    "column": "pkt_len_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Len Std",
+    "column": "pkt_len_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Len Var",
+    "column": "pkt_len_var",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "FIN Flag Cnt",
+    "column": "fin_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "SYN Flag Cnt",
+    "column": "syn_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "RST Flag Cnt",
+    "column": "rst_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "PSH Flag Cnt",
+    "column": "psh_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "ACK Flag Cnt",
+    "column": "ack_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "URG Flag Cnt",
+    "column": "urg_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "CWE Flag Count",
+    "column": "cwe_flag_count",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "ECE Flag Cnt",
+    "column": "ece_flag_cnt",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Down/Up Ratio",
+    "column": "down_up_ratio",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Pkt Size Avg",
+    "column": "pkt_size_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Seg Size Avg",
+    "column": "fwd_seg_size_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Seg Size Avg",
+    "column": "bwd_seg_size_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Byts/b Avg",
+    "column": "fwd_byts_b_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Pkts/b Avg",
+    "column": "fwd_pkts_b_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Blk Rate Avg",
+    "column": "fwd_blk_rate_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Byts/b Avg",
+    "column": "bwd_byts_b_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Pkts/b Avg",
+    "column": "bwd_pkts_b_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Bwd Blk Rate Avg",
+    "column": "bwd_blk_rate_avg",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Subflow Fwd Pkts",
+    "column": "subflow_fwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Subflow Fwd Byts",
+    "column": "subflow_fwd_byts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Subflow Bwd Pkts",
+    "column": "subflow_bwd_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Subflow Bwd Byts",
+    "column": "subflow_bwd_byts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Init Fwd Win Byts",
+    "column": "init_fwd_win_byts",
+    "type": "long",
+    "nullable_sentinel": true
+  },
+  {
+    "source": "Init Bwd Win Byts",
+    "column": "init_bwd_win_byts",
+    "type": "long",
+    "nullable_sentinel": true
+  },
+  {
+    "source": "Fwd Act Data Pkts",
+    "column": "fwd_act_data_pkts",
+    "type": "long",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Fwd Seg Size Min",
+    "column": "fwd_seg_size_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Active Mean",
+    "column": "active_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Active Std",
+    "column": "active_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Active Max",
+    "column": "active_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Active Min",
+    "column": "active_min",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Idle Mean",
+    "column": "idle_mean",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Idle Std",
+    "column": "idle_std",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Idle Max",
+    "column": "idle_max",
+    "type": "double",
+    "nullable_sentinel": false
+  },
+  {
+    "source": "Idle Min",
+    "column": "idle_min",
+    "type": "double",
+    "nullable_sentinel": false
+  }
+]

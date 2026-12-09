@@ -1,0 +1,29 @@
+# Données brutes CSE-CIC-IDS2018 : plusieurs Go, ne jamais les commiter
+data/*.csv
+data/**/*.csv
+data/**/manifest.json
+data/download-manifest.json
+artifacts/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets locaux (mots de passe, sel de pseudonymisation...)
+.env
+
+# Éditeurs / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Private project specification
+/Cahier_des_charges_Detection_Intrusions.pdf
+
+# Incomplete dataset downloads
+data/**/*.part

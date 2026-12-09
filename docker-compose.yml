@@ -1,0 +1,540 @@
+# =============================================================================
+# Plateforme de détection d'intrusions : ingestion + Bronze (architecture Kappa)
+#
+#   CSV CSE-CIC-IDS2018 --> replay-producer --> Kafka (flows.raw)
+#   PostgreSQL (assets, incidents) --> Debezium / Kafka Connect --> Kafka (soc.public.*)
+#
+# Kafka est le journal de référence : Spark alimente les tables Delta Bronze.
+# Lancement : .\scripts\start-ingestion.ps1   (ou docker compose up -d)
+# =============================================================================
+
+# Nom du projet : les conteneurs s'appellent soc-kafka-1, soc-postgres-1, etc.
+name: soc
+
+services:
+
+  # --- Zookeeper : coordonne le broker Kafka (élection du contrôleur, métadonnées)
+  zookeeper:
+    image: quay.io/debezium/zookeeper:2.7
+    volumes:
+      - zookeeper-data:/zookeeper/data
+      - zookeeper-txns:/zookeeper/txns
+
+  # --- Kafka : le journal de référence de l'architecture Kappa
+  kafka:
+    image: quay.io/debezium/kafka:2.7
+    depends_on: [zookeeper]
+    ports:
+      - "127.0.0.1:29092:29092"   # accès depuis Windows (ex : producteur lancé hors Docker)
+    environment:
+      ZOOKEEPER_CONNECT: zookeeper:2181
+      # Deux "portes d'entrée" (listeners) :
+      #  - INTERNAL : pour les conteneurs du réseau Docker (kafka:9092)
+      #  - EXTERNAL : pour la machine hôte Windows (localhost:29092)
+      # Le broker renvoie aux clients l'adresse "advertised" correspondant à la porte utilisée.
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+    volumes:
+      # Les messages sont conservés dans un volume : un "docker compose down"
+      # ne vide pas le journal (indispensable pour rejouer l'historique en Kappa).
+      - kafka-data:/kafka/data
+    healthcheck:
+      # Kafka est "healthy" quand il répond à une vraie requête (liste des topics)
+      test: ["CMD-SHELL", "/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 20s
+      retries: 12
+      start_period: 20s
+
+  # --- PostgreSQL : référentiel du SOC (inventaire des machines + incidents), source du CDC
+  # L'image Debezium est déjà configurée avec wal_level=logical (nécessaire au CDC).
+  postgres:
+    image: quay.io/debezium/postgres:16
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SOC_DB_PASSWORD:-}
+      POSTGRES_DB: soc
+    volumes:
+      # init.sql n'est exécuté qu'au tout premier démarrage (volume vide)
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d soc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # --- Kafka Connect + Debezium : lit le journal WAL de PostgreSQL et publie
+  #     chaque INSERT / UPDATE / DELETE dans Kafka (topics soc.public.assets / soc.public.incidents)
+  connect:
+    image: quay.io/debezium/connect:2.7
+    ports:
+      - "127.0.0.1:8083:8083"   # API REST de Kafka Connect (enregistrement du connecteur)
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: "1"
+      # Kafka Connect stocke son propre état dans 3 topics Kafka :
+      CONFIG_STORAGE_TOPIC: connect_configs     # configuration des connecteurs
+      OFFSET_STORAGE_TOPIC: connect_offsets     # position de lecture dans le WAL PostgreSQL
+      STATUS_STORAGE_TOPIC: connect_statuses    # état (RUNNING, FAILED...) des connecteurs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+
+  # --- Kafka UI : interface web pour voir topics, messages et connecteurs
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    ports:
+      - "127.0.0.1:8090:8080"   # http://localhost:8090
+    depends_on:
+      kafka:
+        condition: service_healthy
+      connect:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: soc
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: connect
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
+
+  # --- Producteur de rejeu : rejoue les CSV CSE-CIC-IDS2018 dans le topic flows.raw
+  # Dans le profil "replay" : il ne démarre PAS avec "docker compose up -d".
+  # Lancement : docker compose --profile replay run --rm -e LIMIT=10000 replay-producer
+  replay-producer:
+    image: python:3.11-slim
+    profiles: ["replay"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./ingestion:/app:ro       # le code du producteur
+      - ./data:/data:ro           # les CSV (lecture seule)
+      - pip-cache:/root/.cache/pip  # cache pip : l'installation est rapide dès le 2e lancement
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      TOPIC: flows.raw
+      DATA_DIR: /data
+      SPEEDUP: "60"      # 1 minute de trafic réel = 1 seconde de rejeu (0 = sans attente)
+      LIMIT: "0"         # nombre max de messages (0 = tout envoyer)
+      MAX_SLEEP: "5"     # pause max en secondes (évite d'attendre une nuit entre deux jours)
+      PYTHONUNBUFFERED: "1"   # affiche les logs immédiatement
+    command: >
+      sh -c "pip install --quiet --disable-pip-version-check --root-user-action=ignore -r requirements.txt
+      && python replay_producer.py"
+
+  # --- Spark Structured Streaming : Kafka -> Delta Lake Bronze
+  # Profil séparé pour permettre de démarrer uniquement l'ingestion.
+  spark-bronze:
+    build: ./lakehouse
+    image: soc-spark:3.5.9-delta3.3.2
+    profiles: ["lakehouse", "silver", "gold", "scoring", "platform"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      connect:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4040:4040"   # interface Spark du job Bronze
+    volumes:
+      - ./lakehouse:/app:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      LAKEHOUSE_ROOT: /lakehouse
+      MAX_OFFSETS_PER_TRIGGER: "50000"   # par topic et micro-batch
+      TRIGGER_INTERVAL: "5 seconds"
+      PYTHONUNBUFFERED: "1"
+    stop_grace_period: 60s
+
+  # --- Silver + Great Expectations : même volume, checkpoint indépendant.
+  spark-silver:
+    build:
+      context: ./lakehouse
+      dockerfile: Dockerfile.silver
+    image: soc-spark-silver:3.5.9-gx1.25.0
+    profiles: ["silver", "gold", "scoring", "platform"]
+    depends_on:
+      spark-bronze:
+        condition: service_started
+    command: ["/app/silver.py"]
+    ports:
+      - "127.0.0.1:4041:4040"
+    volumes:
+      - ./lakehouse:/app:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      LAKEHOUSE_ROOT: /lakehouse
+      IP_HASH_SALT: ${IP_HASH_SALT:-}
+      SILVER_TRIGGER_INTERVAL: "10 seconds"
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+      GX_ANALYTICS_ENABLED: "false"
+      GE_USAGE_STATS: "false"
+    stop_grace_period: 60s
+
+  spark-gold:
+    image: soc-spark:3.5.9-delta3.3.2
+    profiles: ["gold", "scoring", "platform"]
+    depends_on:
+      spark-silver:
+        condition: service_started
+    command: ["/app/gold.py"]
+    ports:
+      - "127.0.0.1:4042:4040"
+    volumes:
+      - ./lakehouse:/app:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      LAKEHOUSE_ROOT: /lakehouse
+      GOLD_RUN: default
+      FEATURE_WINDOW_SECONDS: "300"
+      GOLD_TRIGGER_INTERVAL: "15 seconds"
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    stop_grace_period: 60s
+
+  platform-db:
+    image: postgres:16-alpine
+    profiles: ["ml", "orchestration", "dashboards", "monitoring", "catalog", "scoring", "platform"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD:-}
+      SOC_ANALYST_PASSWORD: ${SOC_ANALYST_PASSWORD:-}
+      READER_PASSWORD: ${READER_PASSWORD:-}
+    volumes:
+      - platform-db-data:/var/lib/postgresql/data
+      - ./platform/postgres-init.sh:/docker-entrypoint-initdb.d/01-platform.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d serving"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mlflow:
+    build: ./platform/mlflow
+    image: soc-mlflow:3.17.1
+    profiles: ["ml", "orchestration", "dashboards", "scoring", "platform"]
+    depends_on:
+      platform-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      MLFLOW_AUTH_ADMIN_PASSWORD: ${MLFLOW_ADMIN_PASSWORD:-}
+      MLFLOW_FLASK_SERVER_SECRET_KEY: ${MLFLOW_FLASK_SERVER_SECRET_KEY:-}
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health',timeout=5)"]
+      interval: 10s
+      timeout: 8s
+      retries: 30
+      start_period: 30s
+
+  ml-job:
+    build: ./ml
+    image: soc-spark-ml:3.5.9-mlflow3.17.1
+    profiles: ["ml", "orchestration"]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    volumes:
+      - ./lakehouse:/app:ro
+      - ./ml:/ml:ro
+      - ./serving:/serving:ro
+      - ./governance:/governance:ro
+      - ./platform:/platform:ro
+      - ./data:/data:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      LAKEHOUSE_ROOT: /lakehouse
+      GOLD_RUN: default
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_USERNAME: admin
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_ADMIN_PASSWORD:-}
+      MLFLOW_READER_PASSWORD: ${MLFLOW_READER_PASSWORD:-}
+      SOC_DB_PASSWORD: ${SOC_DB_PASSWORD:-}
+      OPENMETADATA_ADMIN_PASSWORD: ${OPENMETADATA_ADMIN_PASSWORD:-}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD:-}
+      PYTHONPATH: /app:/ml:/serving:/governance
+      SPARK_DRIVER_MEMORY: 2g
+      PYTHONUNBUFFERED: "1"
+    command: ["/ml/train.py", "--help"]
+
+  spark-scoring:
+    image: soc-spark-ml:3.5.9-mlflow3.17.1
+    profiles: ["scoring", "platform"]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      spark-gold:
+        condition: service_started
+    ports:
+      - "127.0.0.1:4043:4040"
+    volumes:
+      - ./lakehouse:/app:ro
+      - ./ml:/ml:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      LAKEHOUSE_ROOT: /lakehouse
+      GOLD_RUN: default
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_USERNAME: scoring
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_READER_PASSWORD:-}
+      PYTHONPATH: /app:/ml
+      PYTHONUNBUFFERED: "1"
+      GIT_PYTHON_REFRESH: quiet
+      MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR: "false"
+    command: ["/ml/score.py"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "from pathlib import Path; assert Path('/tmp/scoring-ready').is_file()"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    stop_grace_period: 60s
+
+  serving-publisher:
+    image: soc-spark-ml:3.5.9-mlflow3.17.1
+    profiles: ["dashboards", "platform"]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      platform-db:
+        condition: service_healthy
+    volumes:
+      - ./lakehouse:/app:ro
+      - ./ml:/ml:ro
+      - ./serving:/serving:ro
+      - lakehouse-data:/lakehouse
+    environment:
+      LAKEHOUSE_ROOT: /lakehouse
+      GOLD_RUN: default
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_USERNAME: scoring
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_READER_PASSWORD:-}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD:-}
+      PYTHONPATH: /app:/ml:/serving
+      PYTHONUNBUFFERED: "1"
+      MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR: "false"
+    command: ["/serving/publish.py"]
+    stop_grace_period: 60s
+
+  superset:
+    build: ./platform/superset
+    image: soc-superset:5.0.0
+    profiles: ["dashboards", "platform"]
+    depends_on:
+      platform-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8088:8088"
+    volumes:
+      - ./platform/superset:/app/local:ro
+    environment:
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      READER_PASSWORD: ${READER_PASSWORD:-}
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+      SUPERSET_SOC_PASSWORD: ${SUPERSET_SOC_PASSWORD:-}
+      SUPERSET_READER_PASSWORD: ${SUPERSET_READER_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8088/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 50
+      start_period: 30s
+
+  sync-code:
+    image: python:3.11-slim
+    profiles: ["orchestration", "platform"]
+    volumes:
+      - ./lakehouse:/source/lakehouse:ro
+      - ./ml:/source/ml:ro
+      - ./serving:/source/serving:ro
+      - ./governance:/source/governance:ro
+      - ./platform/sync-code.py:/sync-code.py:ro
+      - pipeline-code:/code
+    command: ["python", "/sync-code.py"]
+
+  airflow:
+    image: apache/airflow:3.4.0-python3.12
+    profiles: ["orchestration", "platform"]
+    depends_on:
+      platform-db:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - airflow-data:/opt/airflow
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./airflow/runner.py:/opt/airflow/runner.py:ro
+      - ./airflow/start.py:/opt/airflow/start.py:ro
+      - ./airflow/cli.py:/opt/airflow/cli.py:ro
+      - ./airflow/retry-publication.py:/opt/airflow/retry-publication.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - pipeline-code:/code:ro
+    environment:
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-}
+      READER_PASSWORD: ${READER_PASSWORD:-}
+      IP_HASH_SALT: ${IP_HASH_SALT:-}
+      MLFLOW_ADMIN_PASSWORD: ${MLFLOW_ADMIN_PASSWORD:-}
+      MLFLOW_READER_PASSWORD: ${MLFLOW_READER_PASSWORD:-}
+      SERVING_WRITER_PASSWORD: ${SERVING_WRITER_PASSWORD:-}
+      OPENMETADATA_ADMIN_PASSWORD: ${OPENMETADATA_ADMIN_PASSWORD:-}
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-}
+      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_API_SECRET_KEY:-}
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__PARALLELISM: "1"
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin,reader:viewer
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      PYTHONPATH: /opt/airflow
+    command: ["python", "/opt/airflow/start.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v2/monitor/health',timeout=5)"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 45s
+
+  demo:
+    build: ./platform/demo
+    image: soc-demo:1
+    profiles: [demo]
+    volumes:
+      - ./scripts:/demo:ro
+      - ./data:/data:ro
+    environment:
+      SOC_DB_PASSWORD: ${SOC_DB_PASSWORD:-}
+    command: [generate-soc.py, seed]
+
+  metrics-exporter:
+    image: soc-spark-ml:3.5.9-mlflow3.17.1
+    profiles: [monitoring, platform]
+    user: root
+    entrypoint: [python3, /monitoring/exporter.py]
+    volumes:
+      - ./platform/monitoring:/monitoring:ro
+      - lakehouse-data:/lakehouse:ro
+    environment:
+      READER_PASSWORD: ${READER_PASSWORD:-}
+    depends_on:
+      platform-db:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring, platform]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./platform/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./platform/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    profiles: [monitoring, platform]
+    ports: ["127.0.0.1:3001:3000"]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./platform/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/soc.yml:ro
+      - ./platform/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/soc.yml:ro
+      - ./platform/monitoring/dashboard.json:/var/lib/grafana/dashboards/soc.json:ro
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+    depends_on: [prometheus]
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    profiles: [catalog, platform]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: ["es-data:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://localhost:9200/_cluster/health"]
+      interval: 15s
+      retries: 25
+
+  catalog-migrate:
+    image: docker.getcollate.io/openmetadata/server:1.12.6
+    profiles: [catalog, platform]
+    command: ["./bootstrap/openmetadata-ops.sh", migrate]
+    environment: &catalog-environment
+      DB_DRIVER_CLASS: org.postgresql.Driver
+      DB_SCHEME: postgresql
+      DB_HOST: platform-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_USER_PASSWORD: ${PLATFORM_DB_PASSWORD:-}
+      OM_DATABASE: openmetadata_db
+      DB_PARAMS: sslmode=disable
+      ELASTICSEARCH_HOST: elasticsearch
+      ELASTICSEARCH_PORT: "9200"
+      SEARCH_TYPE: elasticsearch
+      AUTHENTICATION_PROVIDER: basic
+      AUTHENTICATION_ENABLE_SELF_SIGNUP: "false"
+      AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
+      OPENMETADATA_HEAP_OPTS: -Xms256m -Xmx768m
+      PIPELINE_SERVICE_CLIENT_ENABLED: "false"
+    depends_on:
+      platform-db:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+
+  openmetadata:
+    image: docker.getcollate.io/openmetadata/server:1.12.6
+    profiles: [catalog, platform]
+    ports: ["127.0.0.1:8585:8585"]
+    environment: *catalog-environment
+    depends_on:
+      catalog-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://localhost:8586/healthcheck"]
+      interval: 20s
+      retries: 30
+      start_period: 60s
+
+volumes:
+  zookeeper-data:
+  zookeeper-txns:
+  kafka-data:
+  postgres-data:
+  pip-cache:
+  lakehouse-data:
+  platform-db-data:
+  mlflow-data:
+  airflow-data:
+  pipeline-code:
+  prometheus-data:
+  grafana-data:
+  es-data:

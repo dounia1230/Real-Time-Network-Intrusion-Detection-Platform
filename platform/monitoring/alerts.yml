@@ -1,0 +1,17 @@
+groups:
+  - name: soc
+    rules:
+      - alert: PipelineBacklog
+        expr: soc_kafka_lag > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Bronze has more than 10000 unprocessed records
+      - alert: ServingStale
+        expr: time() - soc_publication_timestamp_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Serving snapshot has not been refreshed for 15 minutes

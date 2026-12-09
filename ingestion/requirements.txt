@@ -1,0 +1,3 @@
+# Client Kafka officiel de Confluent (basé sur librdkafka, écrit en C) :
+# rapide et compression lz4 intégrée.
+confluent-kafka>=2.3,<3

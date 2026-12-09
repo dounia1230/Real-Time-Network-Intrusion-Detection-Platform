@@ -1,0 +1,18 @@
+import os
+from urllib.parse import quote
+
+SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
+SQLALCHEMY_DATABASE_URI = "postgresql+psycopg2://postgres:" + quote(os.environ["PLATFORM_DB_PASSWORD"], safe="") + "@platform-db:5432/superset"
+WTF_CSRF_ENABLED = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+TALISMAN_ENABLED = False  # localhost HTTP development deployment
+FEATURE_FLAGS = {"DASHBOARD_RBAC": True}
+ENABLE_PROXY_FIX = False
+PREVENT_UNSAFE_DB_CONNECTIONS = True
+SQLLAB_TIMEOUT = 30
+SUPERSET_WEBSERVER_TIMEOUT = 60
+ROW_LIMIT = 10000
+PUBLIC_ROLE_LIKE = None
+AUTH_USER_REGISTRATION = False
+MAPBOX_API_KEY = ""

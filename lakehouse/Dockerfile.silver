@@ -1,0 +1,6 @@
+FROM soc-spark:3.5.9-delta3.3.2
+USER root
+COPY requirements-silver.txt /tmp/requirements-silver.txt
+RUN python3 -m pip install --no-cache-dir -r /tmp/requirements-silver.txt
+USER spark
+CMD ["/app/silver.py"]

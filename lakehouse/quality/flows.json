@@ -1,0 +1,15 @@
+[
+  {"id":"json_valid", "kind":"in_set", "column":"json_valid", "values":[true]},
+  {"id":"dst_port_required", "kind":"not_null", "column":"dst_port"},
+  {"id":"dst_port_range", "kind":"between", "column":"dst_port", "min":0, "max":65535},
+  {"id":"src_port_valid", "kind":"in_set", "column":"src_port_valid", "values":[true]},
+  {"id":"protocol_required", "kind":"not_null", "column":"protocol"},
+  {"id":"protocol_known", "kind":"in_set", "column":"protocol", "values":[0,6,17]},
+  {"id":"label_required", "kind":"not_null", "column":"label"},
+  {"id":"label_known", "kind":"in_set", "column":"label", "values":["Benign","FTP-BruteForce","SSH-Bruteforce","DoS attacks-Hulk","DoS attacks-GoldenEye","DoS attacks-Slowloris","DoS attacks-SlowHTTPTest","DDoS attacks-LOIC-HTTP","DDOS attack-LOIC-UDP","DDOS attack-HOIC","Brute Force -Web","Brute Force -XSS","SQL Injection","Bot","Infiltration"]},
+  {"id":"timestamp_valid", "kind":"in_set", "column":"timestamp_valid", "values":[true]},
+  {"id":"src_ip_valid", "kind":"in_set", "column":"src_ip_valid", "values":[true]},
+  {"id":"dst_ip_valid", "kind":"in_set", "column":"dst_ip_valid", "values":[true]},
+  {"id":"finite_numbers", "kind":"in_set", "column":"finite_numbers", "values":[true]},
+  {"id":"nonnegative_statistics", "kind":"in_set", "column":"nonnegative_statistics", "values":[true]}
+]
